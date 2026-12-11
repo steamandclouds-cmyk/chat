@@ -12,53 +12,143 @@
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text);
          height:100dvh; display:flex; justify-content:center; }
-  #app { width:100%; max-width:640px; display:flex; flex-direction:column; background:var(--card); }
+  #app, #auth { width:100%; max-width:640px; background:var(--card); }
+  #app { display:none; flex-direction:column; min-height:0; }
+  #auth { display:flex; flex-direction:column; justify-content:center; padding:24px; gap:10px; }
+  #auth h1 { margin:0 0 4px; font-size:1.4rem; }
+  #authForm { display:flex; flex-direction:column; gap:10px; }
+  #authMsg { min-height:1.2em; font-size:.9rem; color:#dc2626; }
+  #authSwitch { background:none; color:var(--me); padding:4px; text-align:left; }
   header { padding:10px 12px; display:flex; gap:8px; align-items:center; border-bottom:1px solid var(--them); flex-wrap:wrap; }
-  header select { flex:1; min-width:120px; }
-  header input#name { width:110px; }
+  header select { flex:1; min-width:110px; }
   input, select { padding:8px 10px; border-radius:8px; border:1px solid var(--them); background:var(--bg); color:var(--text); font:inherit; }
   button { padding:8px 14px; border:0; border-radius:8px; background:var(--me); color:#fff; font:inherit; cursor:pointer; }
   button.ghost { background:var(--them); color:var(--text); }
+  button.danger { background:#dc2626; }
+  button.small { padding:3px 10px; font-size:.8rem; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.avatarBtn { padding:0; background:none; border-radius:50%; }
+  .av { width:32px; height:32px; border-radius:50%; object-fit:cover; display:flex; align-items:center; justify-content:center;
+        background:#6b7280; color:#fff; font-weight:600; flex:none; }
+  .av.sm { width:26px; height:26px; font-size:.75rem; }
+  .av.lg { width:48px; height:48px; font-size:1.2rem; }
   #join { display:none; padding:12px; gap:8px; flex-wrap:wrap; border-bottom:1px solid var(--them); }
   #join.open, #join.forced { display:flex; }
   #join input { flex:1; min-width:140px; }
-  #messages { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:8px; }
-  .msg { max-width:80%; padding:8px 12px; border-radius:14px; background:var(--them); word-wrap:break-word; align-self:flex-start; }
-  .msg.me { background:var(--me); color:#fff; align-self:flex-end; }
+  .panel { display:none; padding:12px; border-bottom:1px solid var(--them); font-size:.9rem; max-height:55dvh; overflow-y:auto; }
+  .panel.open { display:block; }
+  .muted { opacity:.7; font-size:.8rem; }
+  .ghead { display:flex; gap:10px; align-items:center; margin-bottom:10px; }
+  .pwrow { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  .pwrow span { opacity:.7; }
+  .pwrow input { flex:1; min-width:0; }
+  h2 { font-size:.85rem; margin:12px 0 6px; opacity:.7; font-weight:600; }
+  ul.people { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; }
+  ul.people li { display:flex; gap:8px; align-items:center; }
+  ul.people li span.n { flex:1; }
+  .row2 { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .row2 input[type=text], .row2 input[type=password] { flex:1; min-width:120px; }
+  #messages { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:8px; min-height:0; }
+  .row { display:flex; gap:8px; align-items:flex-end; max-width:88%; align-self:flex-start; }
+  .row.me { flex-direction:row-reverse; align-self:flex-end; }
+  .msg { padding:8px 12px; border-radius:14px; background:var(--them); word-wrap:break-word; overflow-wrap:anywhere; min-width:0; }
+  .row.me .msg { background:var(--me); color:#fff; }
   .msg .who { font-size:.7rem; opacity:.7; display:block; margin-bottom:2px; }
+  .msg .fileinfo { font-size:.75rem; opacity:.8; margin:2px 0 6px; }
+  .sys { align-self:center; font-size:.8rem; opacity:.65; text-align:center; font-style:italic; }
   #send { display:flex; gap:8px; padding:12px; border-top:1px solid var(--them); }
-  #send input { flex:1; }
-  #status { padding:6px 16px; font-size:.85rem; opacity:.7; }
+  #send input[type=text] { flex:1; min-width:0; }
+  #status { padding:6px 16px; font-size:.85rem; opacity:.75; }
 </style>
 </head>
 <body>
+
+<div id="auth">
+  <h1 id="authTitle">Log in</h1>
+  <form id="authForm">
+    <input id="authUser" placeholder="Unique name" maxlength="20" autocomplete="username" required>
+    <input id="authPw" type="password" placeholder="Password" maxlength="100" autocomplete="current-password" required>
+    <input id="authPw2" type="password" placeholder="Repeat password" maxlength="100" autocomplete="new-password" style="display:none">
+    <button id="authSubmit">Log in</button>
+  </form>
+  <div id="authMsg"></div>
+  <button id="authSwitch" type="button">No account? Create one</button>
+</div>
+
 <div id="app">
   <header>
-    <select id="roomSelect" title="Your rooms"></select>
-    <button id="joinBtn" class="ghost" type="button">+ Room</button>
-    <button id="leaveBtn" class="ghost" type="button" title="Remove this room from this device">Leave</button>
-    <input id="name" placeholder="Your name" maxlength="24">
+    <span id="headAv"></span>
+    <select id="roomSelect" title="Your groups"></select>
+    <button id="joinBtn" class="ghost" type="button">+ Group</button>
+    <button id="infoBtn" class="ghost" type="button" title="Group info">👥 <span id="count">0</span></button>
+    <button id="leaveBtn" class="ghost" type="button" title="Leave this group">Leave</button>
+    <button id="meBtn" class="avatarBtn" type="button" title="Your profile"></button>
   </header>
 
   <form id="join">
-    <input id="joinName" placeholder="Room name" maxlength="40" required autocomplete="off">
-    <input id="joinPw" type="password" placeholder="Room password" maxlength="100" required autocomplete="off">
-    <button>Join</button>
+    <input id="joinName" placeholder="Group name" maxlength="40" required autocomplete="off">
+    <input id="joinPw" type="password" placeholder="Group password" maxlength="100" required autocomplete="off">
+    <button value="join">Join</button>
+    <button value="create" class="ghost">Create new</button>
   </form>
+
+  <div id="profile" class="panel">
+    <div>Signed in as <b id="whoami"></b></div>
+    <div class="row2">
+      <input id="picFile" type="file" accept="image/*">
+      <button id="picRemove" class="ghost" type="button">Remove picture</button>
+      <button id="logout" class="ghost" type="button">Log out</button>
+    </div>
+  </div>
+
+  <div id="info" class="panel">
+    <div class="ghead">
+      <span id="gAv"></span>
+      <div><b id="gName"></b><div id="gLeader" class="muted"></div></div>
+    </div>
+    <div class="pwrow">
+      <span>Password</span>
+      <input id="pwShow" type="password" readonly>
+      <button id="pwToggle" class="ghost" type="button">Show</button>
+    </div>
+    <div class="muted" id="pwNote">Saved on this device. If the leader changed it, this may be out of date.</div>
+    <div id="members"></div>
+    <div id="leaderTools" style="display:none">
+      <h2>Leader tools</h2>
+      <div class="row2">
+        <input id="gPicFile" type="file" accept="image/*">
+        <button id="gPicRemove" class="ghost" type="button">Remove picture</button>
+      </div>
+      <div class="row2">
+        <input id="gRename" type="text" placeholder="New group name" maxlength="40">
+        <button id="gRenameBtn" type="button">Rename</button>
+      </div>
+      <div class="row2">
+        <input id="gNewPw" type="password" placeholder="New group password" maxlength="100" autocomplete="off">
+        <button id="gPwBtn" type="button">Change password</button>
+      </div>
+      <div id="banned"></div>
+    </div>
+  </div>
 
   <div id="status">Connecting…</div>
   <div id="messages"></div>
   <form id="send">
-    <input id="text" placeholder="Type a message" maxlength="500" autocomplete="off" required>
+    <button id="attachBtn" class="ghost" type="button" title="Files up to 30 MB are kept for a month. Larger files (up to 1 GB) are kept for 24 hours.">📎</button>
+    <input id="fileInput" type="file" style="display:none">
+    <input id="text" type="text" placeholder="Type a message" maxlength="500" autocomplete="off">
     <button>Send</button>
   </form>
 </div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp }
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, deleteDoc, query, orderBy, limit, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getStorage, ref, uploadBytesResumable, getDownloadURL }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBSehONk8gXBs-MoP12U6mQ9ejz2bIx1_c",
@@ -74,126 +164,575 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
+const status = t => { $("status").textContent = t; };
 
-// ---- Saved state (survives refresh) ----
-let rooms = store.get("chatRooms", []);       // [{name, id}]  (password is never stored)
-let currentId = store.get("chatCurrent", null);
-$("name").value = store.get("chatName", "");
-$("name").addEventListener("input", e => store.set("chatName", e.target.value));
-
-// ---- Room id = slow hash of room name + password ----
-// Only people who know both can compute the id, and the id is the Firestore path.
-async function deriveRoomId(name, password) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: enc.encode("chat-v1:" + name.trim().toLowerCase()), iterations: 100000, hash: "SHA-256" },
-    key, 256);
-  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
-// ---- UI ----
-function renderRooms() {
-  const sel = $("roomSelect");
-  sel.replaceChildren();
-  rooms.forEach(r => {
-    const o = document.createElement("option");
-    o.value = r.id; o.textContent = r.name;
-    sel.append(o);
-  });
-  if (currentId) sel.value = currentId;
-  const none = rooms.length === 0;
-  $("join").classList.toggle("forced", none);
-  $("leaveBtn").style.display = none ? "none" : "";
-  $("roomSelect").style.display = none ? "none" : "";
-  $("send").style.display = none ? "none" : "flex";
-  if (none) $("status").textContent = "Join a room with a name and password. Share both with people you want to chat with.";
-}
-$("joinBtn").onclick = () => $("join").classList.toggle("open");
-
-let uid = null, unsub = null;
-
-$("join").addEventListener("submit", async e => {
-  e.preventDefault();
-  const name = $("joinName").value.trim(), pw = $("joinPw").value;
-  if (!name || !pw) return;
-  $("status").textContent = "Joining…";
-  const id = await deriveRoomId(name, pw);
-  if (!rooms.some(r => r.id === id)) rooms.push({ name, id });
-  store.set("chatRooms", rooms);
-  $("joinName").value = ""; $("joinPw").value = "";
-  $("join").classList.remove("open");
-  switchRoom(id);
-});
-
-$("roomSelect").addEventListener("change", e => switchRoom(e.target.value));
-
-$("leaveBtn").addEventListener("click", () => {
-  if (!currentId || !confirm("Remove this room from this device? You can rejoin with the name and password.")) return;
-  rooms = rooms.filter(r => r.id !== currentId);
-  store.set("chatRooms", rooms);
-  switchRoom(rooms[0]?.id ?? null);
-});
-
-function switchRoom(id) {
-  currentId = id;
-  store.set("chatCurrent", id);
-  if (unsub) { unsub(); unsub = null; }
-  $("messages").replaceChildren();
-  renderRooms();
-  if (id && uid) listen(id);
-}
-
-// ---- Firebase ----
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app);
 
-function listen(id) {
-  $("status").textContent = "Connected.";
-  const q = query(collection(db, "rooms", id, "messages"), orderBy("createdAt", "asc"), limit(200));
-  unsub = onSnapshot(q, snap => {
-    const box = $("messages");
-    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    box.replaceChildren();
-    snap.forEach(doc => {
-      const m = doc.data();
-      const div = document.createElement("div");
-      div.className = "msg" + (m.uid === uid ? " me" : "");
-      const who = document.createElement("span");
-      who.className = "who";
-      who.textContent = m.name || "Anonymous";
-      div.append(who, document.createTextNode(m.text));
-      box.append(div);
-    });
-    if (atBottom || box.children.length <= 1) box.scrollTop = box.scrollHeight;
-  }, err => { $("status").textContent = "Error: " + err.message; });
+const MB = 1024 * 1024, SMALL_MAX = 30 * MB, BIG_MAX = 1024 * MB;
+const DAY = 24 * 60 * 60 * 1000;
+
+// ============ Accounts ============
+const EMAIL_DOMAIN = "@chat.example.com";
+const toEmail = u => u + EMAIL_DOMAIN;
+const MAX_FAILS = 5, LOCK_MS = 2 * 60 * 60 * 1000;
+
+// The lockout is stored in this browser only (see README).
+function getLock(u) {
+  const all = store.get("chatLockouts", {});
+  let i = all[u] || { count: 0, until: 0 };
+  if (i.until && i.until <= Date.now()) i = { count: 0, until: 0 };
+  return i;
+}
+function setLock(u, i) {
+  const all = store.get("chatLockouts", {});
+  if (i.count || i.until) all[u] = i; else delete all[u];
+  store.set("chatLockouts", all);
+}
+function lockText(until) {
+  const m = Math.ceil((until - Date.now()) / 60000), h = Math.floor(m / 60);
+  return `Too many failed attempts. Try again in ${h ? h + " h " : ""}${m % 60} min.`;
 }
 
-onAuthStateChanged(auth, user => {
-  if (!user) return;
-  uid = user.uid;
-  if (!rooms.some(r => r.id === currentId)) currentId = rooms[0]?.id ?? null;
-  switchRoom(currentId);
+let mode = "login";
+function setMode(m) {
+  mode = m;
+  $("authTitle").textContent = m === "login" ? "Log in" : "Create account";
+  $("authSubmit").textContent = m === "login" ? "Log in" : "Create account";
+  $("authPw2").style.display = m === "signup" ? "" : "none";
+  $("authPw").autocomplete = m === "signup" ? "new-password" : "current-password";
+  $("authSwitch").textContent = m === "login" ? "No account? Create one" : "Already have an account? Log in";
+  $("authMsg").textContent = "";
+}
+$("authSwitch").onclick = () => setMode(mode === "login" ? "signup" : "login");
+const authMsg = t => { $("authMsg").textContent = t; };
+
+$("authForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const u = $("authUser").value.trim().toLowerCase(), p = $("authPw").value;
+  if (!/^[a-z0-9_]{3,20}$/.test(u)) return authMsg("Name must be 3-20 characters: letters, numbers or underscore.");
+  if (mode === "signup") {
+    if (p.length < 6) return authMsg("Password must be at least 6 characters.");
+    if (p !== $("authPw2").value) return authMsg("Passwords don't match.");
+    try { await createUserWithEmailAndPassword(auth, toEmail(u), p); }
+    catch (err) { authMsg(err.code === "auth/email-already-in-use" ? "That name is already taken." : err.message); }
+    return;
+  }
+  const lock = getLock(u);
+  if (lock.until > Date.now()) return authMsg(lockText(lock.until));
+  try {
+    await signInWithEmailAndPassword(auth, toEmail(u), p);
+    setLock(u, { count: 0, until: 0 });
+  } catch (err) {
+    if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-login-credentials"].includes(err.code)) {
+      lock.count++;
+      if (lock.count >= MAX_FAILS) {
+        lock.until = Date.now() + LOCK_MS; lock.count = 0;
+        setLock(u, lock);
+        authMsg(lockText(lock.until));
+      } else {
+        setLock(u, lock);
+        authMsg(`Wrong name or password. ${MAX_FAILS - lock.count} attempt(s) left.`);
+      }
+    } else if (err.code === "auth/too-many-requests") {
+      authMsg("Firebase has temporarily blocked too many attempts. Try again later.");
+    } else authMsg(err.message);
+  }
 });
-signInAnonymously(auth).catch(err => { $("status").textContent = "Sign-in failed: " + err.message; });
+
+// ============ State ============
+let uid = null, username = null, myPhoto = "";
+let groups = [], currentId = null;        // groups: [{gid, name, pw}]
+let meta = null;                          // current group document {name, photo, leader}
+let memberInfo = {}, lastMsgs = [];
+let unsubs = [], bannedListening = false;
+
+const currentGroup = () => groups.find(g => g.gid === currentId);
+const isLeader = () => !!meta && meta.leader === uid;
+const saveGroups = () => store.set("chatGroups2:" + username, groups);
+const gdoc = (...p) => doc(db, "rooms", currentId, ...p);
+const gcol = (...p) => collection(db, "rooms", currentId, ...p);
+
+function avatar(photo, name, size) {
+  let el;
+  if (photo) { el = document.createElement("img"); el.src = photo; el.alt = ""; }
+  else { el = document.createElement("div"); el.textContent = (name || "?")[0].toUpperCase(); }
+  el.className = "av" + (size ? " " + size : "");
+  return el;
+}
+function fmtSize(n) {
+  return n >= MB ? (n / MB).toFixed(n >= 100 * MB ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+}
+
+// The key proves you know the group password. Salted with the group id.
+async function deriveKey(gid, password) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: enc.encode("chat-v2:" + gid), iterations: 100000, hash: "SHA-256" }, key, 256);
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+onAuthStateChanged(auth, async user => {
+  if (user && user.isAnonymous) { await signOut(auth); return; }
+  if (!user) {
+    stopListening();
+    uid = null; username = null;
+    $("app").style.display = "none";
+    $("auth").style.display = "flex";
+    $("authPw").value = ""; $("authPw2").value = "";
+    return;
+  }
+  uid = user.uid;
+  username = user.email.split("@")[0];
+  groups = store.get("chatGroups2:" + username, []);
+  currentId = store.get("chatCurrent2:" + username, null);
+  try { const s = await getDoc(doc(db, "users", uid)); myPhoto = s.exists() ? (s.data().photo || "") : ""; } catch { myPhoto = ""; }
+  $("auth").style.display = "none";
+  $("app").style.display = "flex";
+  $("whoami").textContent = username;
+  renderMe();
+  if (!groups.some(g => g.gid === currentId)) currentId = groups[0]?.gid ?? null;
+  switchGroup(currentId);
+});
+
+// ============ Rendering ============
+function renderMe() { $("meBtn").replaceChildren(avatar(myPhoto, username)); }
+
+function renderGroups() {
+  const sel = $("roomSelect");
+  sel.replaceChildren();
+  groups.forEach(g => {
+    const o = document.createElement("option");
+    o.value = g.gid; o.textContent = g.name;
+    sel.append(o);
+  });
+  if (currentId) sel.value = currentId;
+  const none = groups.length === 0;
+  $("join").classList.toggle("forced", none);
+  for (const id of ["roomSelect", "leaveBtn", "infoBtn", "headAv"]) $(id).style.display = none ? "none" : "";
+  $("send").style.display = none ? "none" : "flex";
+  if (none) {
+    $("info").classList.remove("open");
+    status("Join a group with its name and password, or create a new one.");
+  }
+}
+
+function renderGroupInfo() {
+  const g = currentGroup();
+  $("headAv").replaceChildren(avatar(meta?.photo, meta?.name || g?.name));
+  $("gAv").replaceChildren(avatar(meta?.photo, meta?.name || g?.name, "lg"));
+  $("gName").textContent = meta?.name || g?.name || "";
+  const leaderName = meta ? (memberInfo[meta.leader]?.name || "…") : "";
+  $("gLeader").textContent = meta ? "Leader: " + (meta.leader === uid ? "you" : leaderName) : "";
+  $("pwShow").type = "password";
+  $("pwToggle").textContent = "Show";
+  if (g?.pw) { $("pwShow").value = g.pw; $("pwToggle").style.display = ""; $("pwNote").style.display = ""; }
+  else { $("pwShow").value = "Not saved on this device"; $("pwToggle").style.display = "none"; $("pwNote").style.display = "none"; }
+  $("leaderTools").style.display = isLeader() ? "" : "none";
+}
+
+function renderMembers() {
+  const list = Object.entries(memberInfo).map(([id, m]) => ({ id, ...m }));
+  $("count").textContent = list.length;
+  const box = $("members");
+  box.replaceChildren();
+  const h = document.createElement("h2");
+  h.textContent = `Members (${list.length})`;
+  const ul = document.createElement("ul");
+  ul.className = "people";
+  list.sort((a, b) => a.name.localeCompare(b.name)).forEach(m => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.className = "n";
+    span.textContent = m.name + (m.id === uid ? " (you)" : "") + (meta?.leader === m.id ? " ★ leader" : "");
+    li.append(avatar(m.photo, m.name, "sm"), span);
+    if (isLeader() && m.id !== uid) {
+      const b = document.createElement("button");
+      b.className = "danger small"; b.type = "button"; b.textContent = "Ban";
+      b.onclick = () => banUser(m.id, m.name);
+      li.append(b);
+    }
+    ul.append(li);
+  });
+  box.append(h, ul);
+  renderGroupInfo();
+}
+
+function renderBanned(list) {
+  const box = $("banned");
+  box.replaceChildren();
+  if (!list.length) return;
+  const h = document.createElement("h2");
+  h.textContent = `Banned (${list.length})`;
+  const ul = document.createElement("ul");
+  ul.className = "people";
+  list.forEach(b => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.className = "n"; span.textContent = b.name;
+    const btn = document.createElement("button");
+    btn.className = "ghost small"; btn.type = "button"; btn.textContent = "Unban";
+    btn.onclick = () => unbanUser(b.id, b.name);
+    li.append(span, btn);
+    ul.append(li);
+  });
+  box.append(h, ul);
+}
+
+function sysText(m) {
+  const who = m.name || "Someone";
+  switch (m.event) {
+    case "joined": return `${who} joined the group`;
+    case "left": return `${who} left the group`;
+    case "created": return `${who} created the group`;
+    case "banned": return `${who} banned ${m.target}`;
+    case "unbanned": return `${who} unbanned ${m.target}`;
+    case "renamed": return `${who} renamed the group from "${m.target}" to "${m.extra}"`;
+    case "password": return `${who} changed the group password`;
+    case "photo": return `${who} changed the group picture`;
+    default: return "";
+  }
+}
+
+function renderMessages() {
+  const box = $("messages");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.replaceChildren();
+  lastMsgs.forEach(m => {
+    if (m.kind === "system") {
+      const d = document.createElement("div");
+      d.className = "sys"; d.textContent = sysText(m);
+      box.append(d);
+      return;
+    }
+    const row = document.createElement("div");
+    row.className = "row" + (m.uid === uid ? " me" : "");
+    const bubble = document.createElement("div");
+    bubble.className = "msg";
+    const who = document.createElement("span");
+    who.className = "who"; who.textContent = m.name || "Unknown";
+    bubble.append(who);
+    if (m.kind === "file") {
+      bubble.append(document.createTextNode("📎 " + m.fileName));
+      const info = document.createElement("div");
+      info.className = "fileinfo";
+      const expired = m.expiresAt && Date.now() > m.expiresAt;
+      info.textContent = fmtSize(m.fsize) + " · " + (expired ? "expired" : "available until " + new Date(m.expiresAt).toLocaleString());
+      bubble.append(info);
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "ghost small"; b.textContent = expired ? "Expired" : "Download";
+      b.disabled = !!expired;
+      b.onclick = () => downloadFile(m.path, b);
+      bubble.append(b);
+    } else {
+      bubble.append(document.createTextNode(m.text));
+    }
+    row.append(avatar(memberInfo[m.uid]?.photo, m.name, "sm"), bubble);
+    box.append(row);
+  });
+  if (atBottom || box.children.length <= 1) box.scrollTop = box.scrollHeight;
+}
+
+// ============ Profile picture helpers ============
+function resizeImage(file, S) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = S;
+      const side = Math.min(img.width, img.height);
+      c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
+      URL.revokeObjectURL(url);
+      let q = 0.85, out = c.toDataURL("image/jpeg", q);
+      while (out.length > 28000 && q > 0.3) { q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not read that image.")); };
+    img.src = url;
+  });
+}
+
+// ============ UI events ============
+const togglePanel = id => { for (const p of ["join", "profile", "info"]) if (p !== id) $(p).classList.remove("open"); $(id).classList.toggle("open"); };
+$("joinBtn").onclick = () => togglePanel("join");
+$("infoBtn").onclick = () => togglePanel("info");
+$("meBtn").onclick = () => togglePanel("profile");
+$("pwToggle").onclick = () => {
+  const hidden = $("pwShow").type === "password";
+  $("pwShow").type = hidden ? "text" : "password";
+  $("pwToggle").textContent = hidden ? "Hide" : "Show";
+};
+$("logout").onclick = () => signOut(auth);
+$("roomSelect").addEventListener("change", e => switchGroup(e.target.value));
+
+async function savePhoto(photo) {
+  await setDoc(doc(db, "users", uid), { photo });
+  myPhoto = photo;
+  renderMe();
+  groups.forEach(g => announce(g.gid));
+}
+$("picFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try { await savePhoto(await resizeImage(f, 128)); } catch (err) { status("Picture failed: " + err.message); }
+});
+$("picRemove").onclick = () => savePhoto("").catch(err => status("Failed: " + err.message));
+
+// ---- Create / join ----
+const GROUP_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,39}$/u;
+
+$("join").addEventListener("submit", async e => {
+  e.preventDefault();
+  const action = e.submitter?.value || "join";
+  const name = $("joinName").value.trim(), pw = $("joinPw").value;
+  if (!GROUP_NAME_RE.test(name)) return status("Group name: up to 40 letters, numbers, spaces, _ . -");
+  if (!pw) return;
+  status(action === "create" ? "Creating group…" : "Joining…");
+  try {
+    const gid = action === "create" ? await createGroup(name, pw) : await joinGroup(name, pw);
+    if (!groups.some(g => g.gid === gid)) groups.push({ gid, name, pw });
+    else groups.find(g => g.gid === gid).pw = pw;
+    saveGroups();
+    $("joinName").value = ""; $("joinPw").value = "";
+    $("join").classList.remove("open");
+    switchGroup(gid);
+  } catch (err) { status(err.message); }
+});
+
+async function createGroup(name, pw) {
+  if (pw.length < 6) throw new Error("Group password must be at least 6 characters.");
+  const nameLower = name.toLowerCase();
+  if ((await getDoc(doc(db, "groupNames", nameLower))).exists()) throw new Error("That group name is already taken.");
+  const gid = crypto.randomUUID();
+  await setDoc(doc(db, "rooms", gid), { name, photo: "", leader: uid, createdAt: serverTimestamp() });
+  try { await setDoc(doc(db, "groupNames", nameLower), { gid }); }
+  catch { await deleteDoc(doc(db, "rooms", gid)).catch(() => {}); throw new Error("That group name is already taken."); }
+  const key = await deriveKey(gid, pw);
+  await setDoc(doc(db, "rooms", gid, "secret", "key"), { key });
+  await setDoc(doc(db, "rooms", gid, "members", uid), { name: username, photo: myPhoto, key, lastSeen: serverTimestamp() });
+  await addDoc(collection(db, "rooms", gid, "messages"), sysDoc("created")).catch(() => {});
+  return gid;
+}
+
+async function joinGroup(name, pw) {
+  const notFound = new Error("Wrong group name or password, or you are banned from this group.");
+  const s = await getDoc(doc(db, "groupNames", name.toLowerCase())).catch(() => null);
+  if (!s || !s.exists()) throw notFound;
+  const gid = s.data().gid;
+  const memberRef = doc(db, "rooms", gid, "members", uid);
+  let already = false;
+  try { already = (await getDoc(memberRef)).exists(); } catch {}
+  if (!already) {
+    const key = await deriveKey(gid, pw);
+    try { await setDoc(memberRef, { name: username, photo: myPhoto, key, lastSeen: serverTimestamp() }); }
+    catch { throw notFound; }
+    await addDoc(collection(db, "rooms", gid, "messages"), sysDoc("joined")).catch(() => {});
+  }
+  return gid;
+}
+
+$("leaveBtn").addEventListener("click", async () => {
+  const g = currentGroup();
+  if (!g) return;
+  const leader = isLeader();
+  const msg = leader
+    ? "You are the leader. This only removes the group from this device; you stay the leader and can add it again."
+    : "Leave this group? You can rejoin later with the group name and password.";
+  if (!confirm(msg)) return;
+  if (!leader) {
+    try { await sys("left"); } catch {}
+    try { await deleteDoc(gdoc("members", uid)); } catch {}
+  }
+  groups = groups.filter(x => x.gid !== g.gid);
+  saveGroups();
+  switchGroup(groups[0]?.gid ?? null);
+});
+
+// ============ Leader tools ============
+$("gPicFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || !isLeader()) return;
+  try { await updateDoc(gdoc(), { photo: await resizeImage(f, 128) }); await sys("photo"); }
+  catch (err) { status("Failed: " + err.message); }
+});
+$("gPicRemove").onclick = async () => {
+  if (!isLeader()) return;
+  try { await updateDoc(gdoc(), { photo: "" }); await sys("photo"); } catch (err) { status("Failed: " + err.message); }
+};
+
+$("gRenameBtn").onclick = async () => {
+  if (!isLeader()) return;
+  const newName = $("gRename").value.trim();
+  if (!GROUP_NAME_RE.test(newName)) return status("Group name: up to 40 letters, numbers, spaces, _ . -");
+  const oldName = meta.name;
+  if (newName === oldName) return;
+  const newLower = newName.toLowerCase(), oldLower = oldName.toLowerCase();
+  try {
+    if (newLower !== oldLower) {
+      if ((await getDoc(doc(db, "groupNames", newLower))).exists()) return status("That group name is already taken.");
+      await setDoc(doc(db, "groupNames", newLower), { gid: currentId });
+    }
+    await updateDoc(gdoc(), { name: newName });
+    if (newLower !== oldLower) await deleteDoc(doc(db, "groupNames", oldLower)).catch(() => {});
+    await sys("renamed", oldName, newName);
+    $("gRename").value = "";
+  } catch (err) { status("Rename failed: " + err.message); }
+};
+
+$("gPwBtn").onclick = async () => {
+  if (!isLeader()) return;
+  const pw = $("gNewPw").value;
+  if (pw.length < 6) return status("Group password must be at least 6 characters.");
+  try {
+    await setDoc(gdoc("secret", "key"), { key: await deriveKey(currentId, pw) });
+    const g = currentGroup(); if (g) { g.pw = pw; saveGroups(); }
+    await sys("password");
+    $("gNewPw").value = "";
+    renderGroupInfo();
+    status("Password changed. Current members keep access; new people need the new password.");
+  } catch (err) { status("Failed: " + err.message); }
+};
+
+async function banUser(targetUid, targetName) {
+  if (!isLeader() || !confirm(`Ban ${targetName}? They are removed and can't join again until unbanned.`)) return;
+  try {
+    await setDoc(gdoc("banned", targetUid), { name: targetName, by: uid });
+    await deleteDoc(gdoc("members", targetUid));
+    await sys("banned", targetName);
+  } catch (err) { status("Ban failed: " + err.message); }
+}
+async function unbanUser(targetUid, targetName) {
+  if (!isLeader()) return;
+  try { await deleteDoc(gdoc("banned", targetUid)); await sys("unbanned", targetName); }
+  catch (err) { status("Failed: " + err.message); }
+}
+
+// ============ Group listeners ============
+function stopListening() {
+  unsubs.forEach(f => f()); unsubs = []; bannedListening = false;
+}
+
+function switchGroup(gid) {
+  stopListening();
+  currentId = gid;
+  store.set("chatCurrent2:" + username, gid);
+  meta = null; memberInfo = {}; lastMsgs = [];
+  $("messages").replaceChildren();
+  $("members").replaceChildren();
+  $("banned").replaceChildren();
+  $("count").textContent = "0";
+  renderGroups();
+  renderGroupInfo();
+  if (gid) { announce(gid); listen(gid); }
+}
+
+function announce(gid) {
+  setDoc(doc(db, "rooms", gid, "members", uid),
+    { name: username, photo: myPhoto, lastSeen: serverTimestamp() }, { merge: true }).catch(() => {});
+}
+
+const lost = err => {
+  status(err?.code === "permission-denied"
+    ? "You no longer have access to this group (you were removed or banned, or it was deleted). Use Leave to remove it from your list."
+    : "Error: " + (err?.message || err));
+};
+
+function listen(gid) {
+  status("Connected.");
+  unsubs.push(onSnapshot(doc(db, "rooms", gid), s => {
+    if (!s.exists()) return lost({ code: "permission-denied" });
+    meta = s.data();
+    const g = groups.find(x => x.gid === gid);
+    if (g && g.name !== meta.name) { g.name = meta.name; saveGroups(); renderGroups(); }
+    if (isLeader() && !bannedListening) {
+      bannedListening = true;
+      unsubs.push(onSnapshot(collection(db, "rooms", gid, "banned"),
+        snap => renderBanned(snap.docs.map(d => ({ id: d.id, name: d.data().name || "Unknown" }))), () => {}));
+    }
+    renderGroupInfo(); renderMembers();
+  }, lost));
+
+  const q = query(collection(db, "rooms", gid, "messages"), orderBy("createdAt", "asc"), limit(200));
+  unsubs.push(onSnapshot(q, snap => {
+    lastMsgs = snap.docs.map(d => d.data({ serverTimestamps: "estimate" }));
+    renderMessages();
+  }, lost));
+
+  unsubs.push(onSnapshot(collection(db, "rooms", gid, "members"), snap => {
+    memberInfo = {};
+    snap.forEach(d => { memberInfo[d.id] = { name: d.data().name || "Unknown", photo: d.data().photo || "" }; });
+    renderMembers(); renderMessages();
+  }, () => {}));
+}
+
+// ============ Sending ============
+function sysDoc(event, target = "", extra = "") {
+  return { kind: "system", event, name: username, uid, target, extra, createdAt: serverTimestamp() };
+}
+const sys = (event, target = "", extra = "") => addDoc(gcol("messages"), sysDoc(event, target, extra));
 
 $("send").addEventListener("submit", async e => {
   e.preventDefault();
   const text = $("text").value.trim();
-  if (!text || !uid || !currentId) return;
+  if (!text || !currentId) return;
   $("text").value = "";
-  try {
-    await addDoc(collection(db, "rooms", currentId, "messages"), {
-      text,
-      name: ($("name").value.trim() || "Anonymous").slice(0, 24),
-      uid,
-      createdAt: serverTimestamp()
-    });
-  } catch (err) { $("status").textContent = "Send failed: " + err.message; }
+  try { await addDoc(gcol("messages"), { kind: "chat", text, name: username, uid, createdAt: serverTimestamp() }); }
+  catch (err) { status("Send failed: " + err.message); }
 });
 
-renderRooms();
+// ---- File uploads: <=30 MB kept 1 month, larger (<=1 GB) kept 24 hours ----
+// Deleting is done by bucket lifecycle rules on the tmp/ and keep/ folders (see README).
+$("attachBtn").onclick = () => $("fileInput").click();
+$("fileInput").addEventListener("change", e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (f) uploadFile(f);
+});
+
+function uploadFile(file) {
+  if (!currentId) return;
+  if (file.size > BIG_MAX) return status("That file is larger than 1 GB.");
+  const big = file.size > SMALL_MAX;
+  const folder = big ? "tmp" : "keep";
+  const keepMs = big ? DAY : 31 * DAY;
+  const safe = file.name.replace(/[^\w.\- ]/g, "_").slice(0, 100) || "file";
+  const path = `${folder}/${currentId}/${crypto.randomUUID()}-${safe}`;
+  const gid = currentId;
+  const task = uploadBytesResumable(ref(storage, path), file);
+  $("attachBtn").disabled = true;
+  task.on("state_changed",
+    s => status(`Uploading ${file.name}: ${Math.round(100 * s.bytesTransferred / s.totalBytes)}% (kept ${big ? "24 hours" : "1 month"})`),
+    err => {
+      $("attachBtn").disabled = false;
+      status(err.code === "storage/unauthorized" || err.code === "storage/unknown"
+        ? "Upload not allowed. Storage must be enabled (Blaze plan) and its rules set, see README."
+        : "Upload failed: " + err.message);
+    },
+    async () => {
+      $("attachBtn").disabled = false;
+      try {
+        await addDoc(collection(db, "rooms", gid, "messages"), {
+          kind: "file", fileName: file.name.slice(0, 200), path, fsize: file.size,
+          expiresAt: Date.now() + keepMs, name: username, uid, createdAt: serverTimestamp()
+        });
+        status("Uploaded.");
+      } catch (err) { status("Posting the file failed: " + err.message); }
+    });
+}
+
+async function downloadFile(path, btn) {
+  try {
+    const url = await getDownloadURL(ref(storage, path));
+    const a = document.createElement("a");
+    a.href = url; a.target = "_blank"; a.rel = "noopener";
+    document.body.append(a); a.click(); a.remove();
+  } catch {
+    btn.textContent = "Expired or unavailable"; btn.disabled = true;
+  }
+}
 </script>
 </body>
 </html>
