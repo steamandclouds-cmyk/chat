@@ -95,6 +95,19 @@
   .row2 { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
   .row2 input[type=text], .row2 input[type=password] { flex:1; min-width:120px; }
   #leaveBtn { margin-top:22px; width:100%; }
+  ul.people li.bannable { cursor:context-menu; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+                          padding:4px 6px; margin:0 -6px; border-radius:8px; }
+  ul.people li.bannable:hover { background:var(--bg3); }
+  #ctx { display:none; position:fixed; z-index:45; background:var(--bg1); border:1px solid var(--border); border-radius:12px;
+         padding:8px; box-shadow:0 8px 24px rgba(0,0,0,.35); min-width:170px; max-width:80vw; }
+  #ctx.on { display:block; }
+  #ctx .muted { padding:0 4px 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #ctx button { width:100%; text-align:left; padding:10px 12px; }
+  @media (pointer: coarse) {
+    button.small { padding:9px 14px; }
+    ul.people li { min-height:44px; }
+    .row2 button { padding:10px 14px; }
+  }
   #scrim { display:none; }
 
   /* ---------- modals ---------- */
@@ -220,6 +233,11 @@
 </div>
 <div id="scrim"></div>
 
+<div id="ctx">
+  <div id="ctxName" class="muted"></div>
+  <button id="ctxBan" class="danger" type="button"></button>
+</div>
+
 <div id="modalWrap">
   <div class="modal" id="joinModal">
     <h2>Join or create a group</h2>
@@ -325,7 +343,7 @@ function ask(text, yesLabel = "Confirm") {
 }
 $("confirmYes").onclick = () => { const r = confirmResolve; confirmResolve = null; hideModal(); r?.(true); };
 $("confirmNo").onclick = hideModal;
-document.addEventListener("keydown", e => { if (e.key === "Escape") { hideModal(); closeInfo(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { closeCtx(); hideModal(); closeInfo(); } });
 
 function openInfo() { $("info").classList.add("open"); $("scrim").classList.add("on"); }
 function closeInfo() { $("info").classList.remove("open"); $("scrim").classList.remove("on"); }
@@ -525,27 +543,38 @@ function renderMembers() {
     span.className = "n";
     span.textContent = m.name + (m.id === uid ? " (you)" : "") + (meta?.leader === m.id ? " ★" : "");
     li.append(avatar(m.photo, m.name, "sm"), span);
-    if (isLeader() && m.id !== uid) {
-      const b = document.createElement("button");
-      b.className = "danger small"; b.type = "button"; b.textContent = "Ban";
-      b.onclick = () => banUser(m.id, m.name);
-      li.append(b);
+    if (isLeader() && m.id !== uid) {        // leader: right-click (or press and hold) a member to ban
+      li.classList.add("bannable");
+      attachBanMenu(li, m.id, m.name);
     }
     ul.append(li);
   });
   box.append(h, ul);
+  if (isLeader()) {
+    const hint = document.createElement("div");
+    hint.className = "muted";
+    hint.style.marginTop = "8px";
+    hint.textContent = "Leader: right-click a member to ban them. On a phone, press and hold.";
+    box.append(hint);
+  }
   renderGroupInfo();
 }
 
 function renderBanned(list) {
   const box = $("banned");
   box.replaceChildren();
-  if (!list.length) return;
   const h = document.createElement("h3");
-  h.textContent = `Banned (${list.length})`;
+  h.textContent = `Banned users (${list.length})`;
+  box.append(h);
+  if (!list.length) {
+    const none = document.createElement("div");
+    none.className = "muted"; none.textContent = "No one is banned from this group.";
+    box.append(none);
+    return;
+  }
   const ul = document.createElement("ul");
   ul.className = "people";
-  list.forEach(b => {
+  list.sort((a, b) => a.name.localeCompare(b.name)).forEach(b => {
     const li = document.createElement("li");
     const span = document.createElement("span");
     span.className = "n"; span.textContent = b.name;
@@ -555,8 +584,46 @@ function renderBanned(list) {
     li.append(span, btn);
     ul.append(li);
   });
-  box.append(h, ul);
+  box.append(ul);
 }
+
+// ---- Right-click / long-press menu on a member (leader only) ----
+let ctxTarget = null, ctxOpenedAt = 0;
+function openCtx(x, y, id, name) {
+  if (!isLeader()) return;
+  ctxTarget = { id, name };
+  $("ctxName").textContent = name;
+  $("ctxBan").textContent = "Ban " + name;
+  const c = $("ctx");
+  c.classList.add("on");
+  const w = c.offsetWidth, h = c.offsetHeight;
+  c.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
+  c.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + "px";
+  ctxOpenedAt = Date.now();
+}
+function closeCtx() { $("ctx").classList.remove("on"); ctxTarget = null; }
+function attachBanMenu(el, id, name) {
+  el.addEventListener("contextmenu", e => { e.preventDefault(); openCtx(e.clientX, e.clientY, id, name); });
+  let timer = null, sx = 0, sy = 0;
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  el.addEventListener("touchstart", e => {
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+    cancel();
+    timer = setTimeout(() => { timer = null; openCtx(sx, sy, id, name); }, 500);
+  }, { passive: true });
+  el.addEventListener("touchmove", e => {
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) cancel();
+  }, { passive: true });
+  el.addEventListener("touchend", cancel);
+  el.addEventListener("touchcancel", cancel);
+}
+$("ctxBan").onclick = () => { const t = ctxTarget; closeCtx(); if (t) banUser(t.id, t.name); };
+document.addEventListener("pointerdown", e => {
+  if (Date.now() - ctxOpenedAt > 350 && !$("ctx").contains(e.target)) closeCtx();
+});
+document.addEventListener("scroll", closeCtx, true);
+addEventListener("resize", closeCtx);
 
 function sysText(m) {
   const who = m.name || "Someone";
@@ -837,7 +904,7 @@ $("gPwBtn").onclick = async () => {
 
 async function banUser(targetUid, targetName) {
   if (!isLeader()) return;
-  if (!await ask(`Ban ${targetName}? They are removed and can't join again until unbanned.`, "Ban")) return;
+  if (!await ask(`Ban ${targetName} from this group? They will be removed right away and can't join again until you unban them.`, "Ban")) return;
   try {
     await setDoc(gdoc("banned", targetUid), { name: targetName, by: uid });
     await deleteDoc(gdoc("members", targetUid));
