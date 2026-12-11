@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Chat</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --me:#2563eb; --them:#e5e7eb; --text:#111827; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1115; --card:#181b21; --me:#3b82f6; --them:#2a2f38; --text:#e5e7eb; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text);
+         height:100dvh; display:flex; justify-content:center; }
+  #app { width:100%; max-width:640px; display:flex; flex-direction:column; background:var(--card); }
+  header { padding:12px 16px; display:flex; gap:8px; align-items:center; border-bottom:1px solid var(--them); }
+  header h1 { font-size:1rem; margin:0; flex:1; }
+  header input { width:120px; }
+  input { padding:8px 10px; border-radius:8px; border:1px solid var(--them); background:var(--bg); color:var(--text); font:inherit; }
+  #messages { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:80%; padding:8px 12px; border-radius:14px; background:var(--them); word-wrap:break-word; align-self:flex-start; }
+  .msg.me { background:var(--me); color:#fff; align-self:flex-end; }
+  .msg .who { font-size:.7rem; opacity:.7; display:block; margin-bottom:2px; }
+  form { display:flex; gap:8px; padding:12px; border-top:1px solid var(--them); }
+  form input { flex:1; }
+  button { padding:8px 16px; border:0; border-radius:8px; background:var(--me); color:#fff; font:inherit; cursor:pointer; }
+  #status { padding:8px 16px; font-size:.85rem; opacity:.7; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Room: <span id="roomName"></span></h1>
+    <input id="name" placeholder="Your name" maxlength="24">
+  </header>
+  <div id="status">Connecting…</div>
+  <div id="messages"></div>
+  <form id="form">
+    <input id="text" placeholder="Type a message" maxlength="500" autocomplete="off" required>
+    <button>Send</button>
+  </form>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// 1. Paste your Firebase web app config here (see README.md)
+const firebaseConfig = {
+  apiKey: "AIzaSyBSehONk8gXBs-MoP12U6mQ9ejz2bIx1_c",
+  authDomain: "chat-3b777.firebaseapp.com",
+  projectId: "chat-3b777",
+  storageBucket: "chat-3b777.firebasestorage.app",
+  messagingSenderId: "1011650152372",
+  appId: "1:1011650152372:web:3c53630c3016033b6554e1"
+};
+
+const $ = id => document.getElementById(id);
+const room = (location.hash.slice(1) || "general").replace(/[^\w-]/g, "").slice(0, 40) || "general";
+$("roomName").textContent = room;
+window.addEventListener("hashchange", () => location.reload());
+
+$("name").value = localStorage.getItem("chatName") || "";
+$("name").addEventListener("input", e => localStorage.setItem("chatName", e.target.value));
+
+if (firebaseConfig.apiKey === "YOUR_API_KEY") { // not configured
+  $("status").textContent = "Setup needed: add your Firebase config in index.html (see README).";
+} else {
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  let uid = null;
+
+  onAuthStateChanged(auth, user => {
+    if (!user) return;
+    uid = user.uid;
+    $("status").textContent = "Connected. Share this URL with a #room name to chat privately.";
+    const q = query(collection(db, "rooms", room, "messages"), orderBy("createdAt", "asc"), limit(200));
+    onSnapshot(q, snap => {
+      const box = $("messages");
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+      box.replaceChildren();
+      snap.forEach(doc => {
+        const m = doc.data();
+        const div = document.createElement("div");
+        div.className = "msg" + (m.uid === uid ? " me" : "");
+        const who = document.createElement("span");
+        who.className = "who";
+        who.textContent = m.name || "Anonymous";
+        div.append(who, document.createTextNode(m.text));
+        box.append(div);
+      });
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    }, err => { $("status").textContent = "Error: " + err.message; });
+  });
+
+  signInAnonymously(auth).catch(err => { $("status").textContent = "Sign-in failed: " + err.message; });
+
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const text = $("text").value.trim();
+    if (!text || !uid) return;
+    $("text").value = "";
+    try {
+      await addDoc(collection(db, "rooms", room, "messages"), {
+        text,
+        name: ($("name").value.trim() || "Anonymous").slice(0, 24),
+        uid,
+        createdAt: serverTimestamp()
+      });
+    } catch (err) { $("status").textContent = "Send failed: " + err.message; }
+  });
+}
+</script>
+</body>
+</html>
