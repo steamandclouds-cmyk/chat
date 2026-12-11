@@ -240,11 +240,24 @@
       <span id="profAv"></span>
       <div>Signed in as <b id="whoami"></b></div>
       <input id="picFile" type="file" accept="image/*" style="width:100%">
-      <div class="btnrow" style="width:100%">
-        <button id="picRemove" class="ghost" type="button">Remove picture</button>
-        <button id="logout" class="danger" type="button">Log out</button>
+      <button id="picRemove" class="ghost" type="button" style="width:100%">Remove picture</button>
+
+      <h3 style="align-self:flex-start;margin:10px 0 0">Account</h3>
+      <input id="curPw" type="password" placeholder="Current password (needed for changes)" autocomplete="current-password" style="width:100%">
+      <div class="row2" style="width:100%;margin:0">
+        <input id="newName" type="text" placeholder="New name" maxlength="20" autocapitalize="none" autocomplete="off">
+        <button id="nameBtn" type="button">Change name</button>
       </div>
-      <button type="button" class="ghost" data-close style="width:100%">Close</button>
+      <div class="row2" style="width:100%;margin:0">
+        <input id="newPw" type="password" placeholder="New password" maxlength="100" autocomplete="new-password">
+        <button id="pwBtn" type="button">Change password</button>
+      </div>
+      <div id="acctMsg" class="muted" style="min-height:1.2em"></div>
+
+      <div class="btnrow" style="width:100%">
+        <button id="logout" class="danger" type="button">Log out</button>
+        <button type="button" class="ghost" data-close>Close</button>
+      </div>
     </div>
   </div>
 
@@ -261,7 +274,8 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut }
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
+         updateEmail, updatePassword, EmailAuthProvider, reauthenticateWithCredential }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, deleteDoc, query, orderBy, limit, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -293,6 +307,8 @@ function showModal(id) {
   $("modalWrap").classList.add("on");
 }
 function hideModal() {
+  for (const id of ["curPw", "newName", "newPw"]) $(id).value = "";
+  $("acctMsg").textContent = "";
   $("modalWrap").classList.remove("on");
   for (const m of document.querySelectorAll(".modal")) m.classList.remove("on");
   if (confirmResolve) { confirmResolve(false); confirmResolve = null; }
@@ -369,7 +385,9 @@ $("authForm").addEventListener("submit", async e => {
     await signInWithEmailAndPassword(auth, toEmail(u), p);
     setLock(u, { count: 0, until: 0 });
   } catch (err) {
-    if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-login-credentials"].includes(err.code)) {
+    if (err.code === "auth/user-not-found") {
+      authMsg("No account with that name. Check the spelling, or create one.");   // not counted as a failed attempt
+    } else if (["auth/invalid-credential", "auth/wrong-password", "auth/invalid-login-credentials"].includes(err.code)) {
       lock.count++;
       if (lock.count >= MAX_FAILS) {
         lock.until = Date.now() + LOCK_MS; lock.count = 0;
@@ -640,6 +658,64 @@ $("picFile").addEventListener("change", async e => {
   try { await savePhoto(await resizeImage(f, 128)); } catch (err) { status("Picture failed: " + err.message); }
 });
 $("picRemove").onclick = () => savePhoto("").catch(err => status("Failed: " + err.message));
+
+// ---- Change own name / password (asks for the current password first) ----
+const acct = (t, ok) => { $("acctMsg").style.color = ok ? "var(--accent)" : "var(--danger)"; $("acctMsg").textContent = t; };
+
+async function reauth() {
+  const pw = $("curPw").value;
+  if (!pw) throw new Error("Enter your current password first.");
+  const lock = getLock(username);
+  if (lock.until > Date.now()) throw new Error(lockText(lock.until));
+  try {
+    await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(toEmail(username), pw));
+    setLock(username, { count: 0, until: 0 });
+  } catch (err) {
+    if (["auth/invalid-credential", "auth/wrong-password", "auth/invalid-login-credentials"].includes(err.code)) {
+      lock.count++;
+      if (lock.count >= MAX_FAILS) { lock.until = Date.now() + LOCK_MS; lock.count = 0; setLock(username, lock); throw new Error(lockText(lock.until)); }
+      setLock(username, lock);
+      throw new Error(`Wrong current password. ${MAX_FAILS - lock.count} attempt(s) left.`);
+    }
+    throw err;
+  }
+}
+
+$("nameBtn").onclick = async () => {
+  const nu = $("newName").value.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(nu)) return acct("Name must be 3-20 characters: letters, numbers or underscore.");
+  if (nu === username) return acct("That is already your name.");
+  try {
+    await reauth();
+    try { await updateEmail(auth.currentUser, toEmail(nu)); }
+    catch (err) {
+      if (err.code === "auth/email-already-in-use") throw new Error("That name is already taken.");
+      if (err.code === "auth/operation-not-allowed") throw new Error("Name changes need 'Email enumeration protection' turned off in Firebase (see README).");
+      throw err;
+    }
+    await auth.currentUser.getIdToken(true);          // so the server rules see the new name
+    const old = username;
+    username = nu;
+    store.set("chatGroups2:" + nu, groups);
+    store.set("chatCurrent2:" + nu, currentId);
+    try { localStorage.removeItem("chatGroups2:" + old); localStorage.removeItem("chatCurrent2:" + old); } catch {}
+    renderMe();
+    groups.forEach(g => announce(g.gid));              // update the name in your groups' member lists
+    $("curPw").value = ""; $("newName").value = "";
+    acct("Name changed. Old messages keep the name you had then.", true);
+  } catch (err) { acct(err.message); }
+};
+
+$("pwBtn").onclick = async () => {
+  const np = $("newPw").value;
+  if (np.length < 6) return acct("New password must be at least 6 characters.");
+  try {
+    await reauth();
+    await updatePassword(auth.currentUser, np);
+    $("curPw").value = ""; $("newPw").value = "";
+    acct("Password changed.", true);
+  } catch (err) { acct(err.message); }
+};
 
 // ---- Create / join ----
 const GROUP_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,39}$/u;
